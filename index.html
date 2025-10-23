@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema IoT - Variables Ambientales TEC</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --success: #10b981;
+            --error: #ef4444;
+            --bg-main: #f8fafc;
+            --bg-card: white;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        header {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+            color: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .header-content { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+        h1 { font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; }
+        .subtitle { opacity: 0.9; font-size: 1.1rem; }
+        .connection-status {
+            display: inline-block;
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-top: 0.5rem;
+        }
+        .connection-status.connected { background: #d1fae5; color: #065f46; }
+        .connection-status.error { background: #fee2e2; color: #991b1b; }
+        .tabs { display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap; }
+        .tab {
+            padding: 1rem 1.5rem;
+            background: white;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+        .tab:hover { border-color: var(--primary); transform: translateY(-2px); }
+        .tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .card { background: var(--bg-card); padding: 2rem; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .card-title { font-size: 1.5rem; margin-bottom: 1rem; color: var(--text-primary); }
+        .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; }
+        .form-group { display: flex; flex-direction: column; }
+        label { font-weight: 600; margin-bottom: 0.5rem; color: var(--text-primary); }
+        input, select {
+            padding: 0.75rem;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--primary); }
+        .btn { padding: 1rem 2rem; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.3s; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
+        .btn-secondary { background: var(--secondary); color: white; }
+        .btn-secondary:hover { background: #475569; }
+        .results-section { margin-top: 2rem; opacity: 0; max-height: 0; overflow: hidden; transition: all 0.5s; }
+        .results-section.show { opacity: 1; max-height: 2000px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .stat-card { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); padding: 1.5rem; border-radius: 8px; text-align: center; }
+        .stat-label { font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+        .stat-value { font-size: 2rem; font-weight: 700; color: var(--primary); }
+        .stat-unit { font-size: 1rem; color: var(--text-secondary); margin-top: 0.25rem; }
+        .chart-container { position: relative; height: 400px; margin-bottom: 2rem; }
+        .export-buttons { display: flex; gap: 1rem; flex-wrap: wrap; }
+        .alert { padding: 1rem; border-radius: 8px; margin-bottom: 1rem; opacity: 0; max-height: 0; overflow: hidden; transition: all 0.3s; }
+        .alert.show { opacity: 1; max-height: 100px; }
+        .alert-success { background: #d1fae5; color: #065f46; border-left: 4px solid var(--success); }
+        .alert-error { background: #fee2e2; color: #991b1b; border-left: 4px solid var(--error); }
+        .hidden { display: none; }
+        .checkbox-group { display: flex; flex-direction: column; gap: 0.5rem; }
+        .checkbox-label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+        .dark-mode-toggle {
+            padding: 0.75rem 1.5rem;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .dark-mode-toggle:hover { background: rgba(255, 255, 255, 0.3); }
+        body.dark-mode {
+            --bg-main: #0f172a;
+            --bg-card: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --border: #334155;
+        }
+        @media (max-width: 768px) {
+            h1 { font-size: 1.5rem; }
+            .form-row { grid-template-columns: 1fr; }
+            .stats-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div>
+                    <h1>🌡️ Sistema IoT - Variables Ambientales</h1>
+                    <p class="subtitle">TEC San Carlos - Monitoreo en Tiempo Real</p>
+                    <div id="connectionStatus" class="connection-status">Conectando...</div>
+                </div>
+                <button class="dark-mode-toggle" onclick="toggleDarkMode()">🌙 Modo Oscuro</button>
+            </div>
+        </header>
+
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('tab1')">📊 Promedio por Hora</div>
+            <div class="tab" onclick="showTab('tab2')">📅 Promedio por Día</div>
+            <div class="tab" onclick="showTab('tab3')">🎯 Máximos y Mínimos</div>
+        </div>
+
+        <div id="tab1" class="tab-content">
+            <div class="card">
+                <h2 class="card-title">📊 Consulta de Promedio por Hora</h2>
+                <p style="color: var(--text-secondary); margin-bottom: 20px;">
+                    Analiza cómo varían las variables ambientales a lo largo de un día específico
+                </p>
+                <div id="alert1" class="alert"></div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="date1">Selecciona la fecha:</label>
+                        <input type="date" id="date1" min="2025-10-01" max="2025-10-10">
+                    </div>
+                    <div class="form-group">
+                        <label for="variable1">Variable a consultar:</label>
+                        <select id="variable1">
+                            <option value="">-- Selecciona una variable --</option>
+                            <option value="temperatura">Temperatura (°C)</option>
+                            <option value="humedad">Humedad (%)</option>
+                            <option value="viento">Velocidad del Viento (km/h)</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="consultarPromedioHora()">🔍 Consultar Datos</button>
+                <div id="results1" class="results-section">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Promedio del Día</div>
+                            <div class="stat-value" id="avg1">--</div>
+                            <div class="stat-unit" id="unit1"></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Valor Máximo</div>
+                            <div class="stat-value" id="max1">--</div>
+                            <div class="stat-unit" id="unit1b"></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Valor Mínimo</div>
+                            <div class="stat-value" id="min1">--</div>
+                            <div class="stat-unit" id="unit1c"></div>
+                        </div>
+                    </div>
+                    <div class="chart-container"><canvas id="chart1"></canvas></div>
+                    <div class="export-buttons">
+                        <button class="btn btn-secondary" onclick="exportarCSV('tab1')">📥 Exportar CSV</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab2" class="tab-content hidden">
+            <div class="card">
+                <h2 class="card-title">📅 Consulta de Promedio por Día</h2>
+                <p style="color: var(--text-secondary); margin-bottom: 20px;">
+                    Compara promedios diarios en un rango de fechas seleccionado
+                </p>
+                <div id="alert2" class="alert"></div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="dateStart2">Fecha inicial:</label>
+                        <input type="date" id="dateStart2" min="2025-10-01" max="2025-10-10">
+                    </div>
+                    <div class="form-group">
+                        <label for="dateEnd2">Fecha final:</label>
+                        <input type="date" id="dateEnd2" min="2025-10-01" max="2025-10-10">
+                    </div>
+                    <div class="form-group">
+                        <label for="variable2">Variable a consultar:</label>
+                        <select id="variable2">
+                            <option value="">-- Selecciona una variable --</option>
+                            <option value="temperatura">Temperatura (°C)</option>
+                            <option value="humedad">Humedad (%)</option>
+                            <option value="viento">Velocidad del Viento (km/h)</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="consultarPromedioDia()">🔍 Consultar Datos</button>
+                <div id="results2" class="results-section">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Promedio General</div>
+                            <div class="stat-value" id="avg2">--</div>
+                            <div class="stat-unit" id="unit2"></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Día Más Alto</div>
+                            <div class="stat-value" id="maxDay2">--</div>
+                            <div class="stat-unit" id="unit2b"></div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Día Más Bajo</div>
+                            <div class="stat-value" id="minDay2">--</div>
+                            <div class="stat-unit" id="unit2c"></div>
+                        </div>
+                    </div>
+                    <div class="chart-container"><canvas id="chart2"></canvas></div>
+                    <div class="export-buttons">
+                        <button class="btn btn-secondary" onclick="exportarCSV('tab2')">📥 Exportar CSV</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab3" class="tab-content hidden">
+            <div class="card">
+                <h2 class="card-title">🎯 Máximos y Mínimos Históricos</h2>
+                <p style="color: var(--text-secondary); margin-bottom: 20px;">
+                    Consulta los valores extremos registrados en todo el período de medición
+                </p>
+                <div id="alert3" class="alert"></div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Variables a consultar:</label>
+                        <div class="checkbox-group">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="checkTemp" value="temperatura"> Temperatura
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="checkHum" value="humedad"> Humedad
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="checkWind" value="viento"> Viento
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="consultarMaxMin()">🔍 Consultar Datos</button>
+                <div id="results3" class="results-section">
+                    <div id="statsContainer3"></div>
+                    <div class="chart-container"><canvas id="chart3"></canvas></div>
+                    <div class="export-buttons">
+                        <button class="btn btn-secondary" onclick="exportarCSV('tab3')">📥 Exportar CSV</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCmJlT5S4eLJHtwq2oQwOaL_uxYG995v3o",
+            authDomain: "proyecto-iot-tec.firebaseapp.com",
+            projectId: "proyecto-iot-tec",
+            storageBucket: "proyecto-iot-tec.firebasestorage.app",
+            messagingSenderId: "194806959863",
+            appId: "1:194806959863:web:01e81f3e9cb4830bb4cdf2",
+            measurementId: "G-PBV2QVG59R"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        let datosAmbientales = [];
+        let charts = { chart1: null, chart2: null, chart3: null };
+
+        async function cargarDatosFirebase() {
+            console.log("☁️ Cargando datos desde Firebase...");
+            try {
+                const snapshot = await db.collection('datos_ambientales').get();
+                if (snapshot.empty) throw new Error("No hay datos en la base de datos");
+                datosAmbientales = [];
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    datosAmbientales.push({
+                        fecha: data.fecha,
+                        hora: data.hora,
+                        temperatura: parseFloat(data.temperatura),
+                        humedad: parseFloat(data.humedad),
+                        viento: parseFloat(data.viento)
+                    });
+                });
+                datosAmbientales.sort((a, b) => {
+                    const fechaHoraA = new Date(`${a.fecha}T${a.hora}`);
+                    const fechaHoraB = new Date(`${b.fecha}T${b.hora}`);
+                    return fechaHoraA - fechaHoraB;
+                });
+                console.log(`✅ ${datosAmbientales.length} registros cargados`);
+                return true;
+            } catch (error) {
+                console.error("❌ Error:", error);
+                throw error;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.9);z-index:9999;display:flex;align-items:center;justify-content:center;color:white;font-size:1.2rem;';
+            overlay.innerHTML = '<div style="text-align:center;"><div style="font-size:3rem;margin-bottom:20px;animation:spin 2s linear infinite;">☁️</div><div style="font-weight:600;">Conectando con Firebase...</div><div style="font-size:0.9rem;opacity:0.7;margin-top:10px;">Cargando datos ambientales</div></div><style>@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}</style>';
+            document.body.appendChild(overlay);
+
+            try {
+                await cargarDatosFirebase();
+                const statusEl = document.getElementById('connectionStatus');
+                statusEl.textContent = `✅ Conectado (${datosAmbientales.length} registros)`;
+                statusEl.className = 'connection-status connected';
+                document.getElementById('date1').value = '2025-10-05';
+                document.getElementById('dateStart2').value = '2025-10-01';
+                document.getElementById('dateEnd2').value = '2025-10-05';
+            } catch (error) {
+                const statusEl = document.getElementById('connectionStatus');
+                statusEl.textContent = '❌ Error: No se pudo cargar datos';
+                statusEl.className = 'connection-status error';
+                alert('⚠️ ERROR DE CONEXIÓN\n\nNo se pudieron cargar los datos desde Firebase.\n\nVerifica:\n1. Que hayas ejecutado "subir_firebase.py"\n2. Que Firebase esté configurado correctamente\n3. Que haya datos en la colección "datos_ambientales"');
+            }
+
+            overlay.style.opacity = '0';
+            overlay.style.transition = 'opacity 0.3s';
+            setTimeout(() => overlay.remove(), 300);
+        });
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'));
+            event.target.classList.add('active');
+            document.getElementById(tabId).classList.remove('hidden');
+        }
+
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            const btn = document.querySelector('.dark-mode-toggle');
+            btn.textContent = document.body.classList.contains('dark-mode') ? '☀️ Modo Claro' : '🌙 Modo Oscuro';
+        }
+
+        function mostrarAlerta(tabNum, mensaje, tipo) {
+            const alert = document.getElementById(`alert${tabNum}`);
+            alert.className = `alert alert-${tipo} show`;
+            alert.textContent = mensaje;
+            setTimeout(() => alert.classList.remove('show'), 5000);
+        }
+
+        function consultarPromedioHora() {
+            if (datosAmbientales.length === 0) {
+                mostrarAlerta(1, '❌ No hay datos disponibles. Verifica la conexión con Firebase.', 'error');
+                return;
+            }
+            const fecha = document.getElementById('date1').value;
+            const variable = document.getElementById('variable1').value;
+            if (!fecha) { mostrarAlerta(1, '⚠️ Por favor selecciona una fecha', 'error'); return; }
+            if (!variable) { mostrarAlerta(1, '⚠️ Por favor selecciona una variable', 'error'); return; }
+
+            const datosDia = datosAmbientales.filter(d => d.fecha === fecha);
+            if (datosDia.length === 0) {
+                mostrarAlerta(1, '❌ No hay datos disponibles para esta fecha', 'error');
+                return;
+            }
+
+            const promediosPorHora = [];
+            for (let h = 0; h < 24; h++) {
+                const datosHora = datosDia.filter(d => parseInt(d.hora.split(':')[0]) === h);
+                if (datosHora.length > 0) {
+                    promediosPorHora.push(datosHora.reduce((sum, d) => sum + d[variable], 0) / datosHora.length);
+                } else {
+                    promediosPorHora.push(null);
+                }
+            }
+
+            const valoresReales = promediosPorHora.filter(v => v !== null);
+            const promedioDia = valoresReales.reduce((a, b) => a + b) / valoresReales.length;
+            const maxDia = Math.max(...valoresReales);
+            const minDia = Math.min(...valoresReales);
+            const unidad = variable === 'temperatura' ? '°C' : variable === 'humedad' ? '%' : 'km/h';
+
+            document.getElementById('avg1').textContent = promedioDia.toFixed(1);
+            document.getElementById('max1').textContent = maxDia.toFixed(1);
+            document.getElementById('min1').textContent = minDia.toFixed(1);
+            document.getElementById('unit1').textContent = unidad;
+            document.getElementById('unit1b').textContent = unidad;
+            document.getElementById('unit1c').textContent = unidad;
+
+            const ctx = document.getElementById('chart1').getContext('2d');
+            if (charts.chart1) charts.chart1.destroy();
+            charts.chart1 = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array.from({length: 24}, (_, i) => `${i}:00`),
+                    datasets: [{
+                        label: `${variable.charAt(0).toUpperCase() + variable.slice(1)} (${unidad})`,
+                        data: promediosPorHora,
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        spanGaps: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: true } },
+                    scales: { y: { beginAtZero: false } }
+                }
+            });
+
+            document.getElementById('results1').classList.add('show');
+            mostrarAlerta(1, '✅ Consulta realizada exitosamente', 'success');
+        }
+
+        function consultarPromedioDia() {
+            if (datosAmbientales.length === 0) {
+                mostrarAlerta(2, '❌ No hay datos disponibles. Verifica la conexión con Firebase.', 'error');
+                return;
+            }
+            const fechaInicio = document.getElementById('dateStart2').value;
+            const fechaFin = document.getElementById('dateEnd2').value;
+            const variable = document.getElementById('variable2').value;
+            if (!fechaInicio || !fechaFin) { mostrarAlerta(2, '⚠️ Por favor selecciona ambas fechas', 'error'); return; }
+            if (!variable) { mostrarAlerta(2, '⚠️ Por favor selecciona una variable', 'error'); return; }
+            if (new Date(fechaInicio) > new Date(fechaFin)) {
+                mostrarAlerta(2, '❌ La fecha inicial no puede ser posterior a la fecha final', 'error');
+                return;
+            }
+
+            const datosRango = datosAmbientales.filter(d => d.fecha >= fechaInicio && d.fecha <= fechaFin);
+            if (datosRango.length === 0) {
+                mostrarAlerta(2, '❌ No hay datos disponibles para este rango de fechas', 'error');
+                return;
+            }
+
+            const dias = [...new Set(datosRango.map(d => d.fecha))].sort();
+            const promediosPorDia = dias.map(dia => {
+                const datosDia = datosRango.filter(d => d.fecha === dia);
+                return datosDia.reduce((sum, d) => sum + d[variable], 0) / datosDia.length;
+            });
+
+            const promedioGeneral = promediosPorDia.reduce((a, b) => a + b) / promediosPorDia.length;
+            
+            // Calcular máximo y mínimo de TODOS los valores individuales, no solo promedios
+            const todosLosValores = datosRango.map(d => d[variable]);
+            const maxReal = Math.max(...todosLosValores);
+            const minReal = Math.min(...todosLosValores);
+            
+            const unidad = variable === 'temperatura' ? '°C' : variable === 'humedad' ? '%' : 'km/h';
+
+            document.getElementById('avg2').textContent = promedioGeneral.toFixed(1);
+            document.getElementById('maxDay2').textContent = maxReal.toFixed(1);
+            document.getElementById('minDay2').textContent = minReal.toFixed(1);
+            document.getElementById('unit2').textContent = unidad;
+            document.getElementById('unit2b').textContent = unidad;
+            document.getElementById('unit2c').textContent = unidad;
+
+            const ctx = document.getElementById('chart2').getContext('2d');
+            if (charts.chart2) charts.chart2.destroy();
+            charts.chart2 = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: dias,
+                    datasets: [{
+                        label: `${variable.charAt(0).toUpperCase() + variable.slice(1)} (${unidad})`,
+                        data: promediosPorDia,
+                        backgroundColor: 'rgba(37, 99, 235, 0.7)',
+                        borderColor: '#2563eb',
+                        borderWidth: 2
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }
+            });
+
+            document.getElementById('results2').classList.add('show');
+            mostrarAlerta(2, '✅ Consulta realizada exitosamente', 'success');
+        }
+
+        function consultarMaxMin() {
+            if (datosAmbientales.length === 0) {
+                mostrarAlerta(3, '❌ No hay datos disponibles. Verifica la conexión con Firebase.', 'error');
+                return;
+            }
+            const checkTemp = document.getElementById('checkTemp').checked;
+            const checkHum = document.getElementById('checkHum').checked;
+            const checkWind = document.getElementById('checkWind').checked;
+            if (!checkTemp && !checkHum && !checkWind) {
+                mostrarAlerta(3, '⚠️ Por favor selecciona al menos una variable', 'error');
+                return;
+            }
+
+            const variables = [];
+            if (checkTemp) variables.push('temperatura');
+            if (checkHum) variables.push('humedad');
+            if (checkWind) variables.push('viento');
+
+            let statsHTML = '<div class="stats-grid">';
+            variables.forEach(variable => {
+                const valores = datosAmbientales.map(d => d[variable]);
+                const max = Math.max(...valores);
+                const min = Math.min(...valores);
+                const registroMax = datosAmbientales.find(d => d[variable] === max);
+                const registroMin = datosAmbientales.find(d => d[variable] === min);
+                const unidad = variable === 'temperatura' ? '°C' : variable === 'humedad' ? '%' : 'km/h';
+                const nombre = variable.charAt(0).toUpperCase() + variable.slice(1);
+                statsHTML += `<div class="stat-card"><div class="stat-label">${nombre} - Máximo</div><div class="stat-value">${max.toFixed(1)}</div><div class="stat-unit">${unidad}</div><div style="font-size:0.8rem;margin-top:5px;">${registroMax.fecha} ${registroMax.hora}</div></div>`;
+                statsHTML += `<div class="stat-card"><div class="stat-label">${nombre} - Mínimo</div><div class="stat-value">${min.toFixed(1)}</div><div class="stat-unit">${unidad}</div><div style="font-size:0.8rem;margin-top:5px;">${registroMin.fecha} ${registroMin.hora}</div></div>`;
+            });
+            statsHTML += '</div>';
+            document.getElementById('statsContainer3').innerHTML = statsHTML;
+
+            const ctx = document.getElementById('chart3').getContext('2d');
+            if (charts.chart3) charts.chart3.destroy();
+            const datasets = variables.map((variable, index) => {
+                const valores = datosAmbientales.map(d => d[variable]);
+                const max = Math.max(...valores);
+                const min = Math.min(...valores);
+                const colores = ['#2563eb', '#10b981', '#f59e0b'];
+                return {
+                    label: variable.charAt(0).toUpperCase() + variable.slice(1),
+                    data: [max, min],
+                    backgroundColor: colores[index]
+                };
+            });
+            charts.chart3 = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: ['Máximo', 'Mínimo'], datasets: datasets },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }
+            });
+
+            document.getElementById('results3').classList.add('show');
+            mostrarAlerta(3, '✅ Consulta realizada exitosamente', 'success');
+        }
+
+        function exportarCSV(tab) {
+            if (datosAmbientales.length === 0) {
+                alert('❌ No hay datos disponibles para exportar');
+                return;
+            }
+
+            let csvContent = "data:text/csv;charset=utf-8,";
+            let nombreArchivo = "";
+
+            if (tab === 'tab1') {
+                const fecha = document.getElementById('date1').value;
+                const variable = document.getElementById('variable1').value;
+                if (!fecha || !variable) {
+                    alert('⚠️ Primero realiza una consulta antes de exportar');
+                    return;
+                }
+                csvContent += "Hora,Promedio\n";
+                const datos = charts.chart1.data.datasets[0].data;
+                datos.forEach((valor, index) => {
+                    if (valor !== null) {
+                        csvContent += `${index}:00,${valor.toFixed(2)}\n`;
+                    }
+                });
+                nombreArchivo = `promedio_hora_${fecha}_${variable}.csv`;
+            } else if (tab === 'tab2') {
+                const variable = document.getElementById('variable2').value;
+                if (!variable) {
+                    alert('⚠️ Primero realiza una consulta antes de exportar');
+                    return;
+                }
+                csvContent += "Fecha,Promedio\n";
+                const labels = charts.chart2.data.labels;
+                const datos = charts.chart2.data.datasets[0].data;
+                labels.forEach((label, index) => {
+                    csvContent += `${label},${datos[index].toFixed(2)}\n`;
+                });
+                nombreArchivo = `promedio_dia_${variable}.csv`;
+            } else if (tab === 'tab3') {
+                csvContent += "Variable,Tipo,Valor,Fecha,Hora\n";
+                const checkTemp = document.getElementById('checkTemp').checked;
+                const checkHum = document.getElementById('checkHum').checked;
+                const checkWind = document.getElementById('checkWind').checked;
+                if (!checkTemp && !checkHum && !checkWind) {
+                    alert('⚠️ Primero realiza una consulta antes de exportar');
+                    return;
+                }
+                if (checkTemp) {
+                    const temp = datosAmbientales.map(d => d.temperatura);
+                    const max = Math.max(...temp);
+                    const min = Math.min(...temp);
+                    const regMax = datosAmbientales.find(d => d.temperatura === max);
+                    const regMin = datosAmbientales.find(d => d.temperatura === min);
+                    csvContent += `Temperatura,Máximo,${max},${regMax.fecha},${regMax.hora}\n`;
+                    csvContent += `Temperatura,Mínimo,${min},${regMin.fecha},${regMin.hora}\n`;
+                }
+                if (checkHum) {
+                    const hum = datosAmbientales.map(d => d.humedad);
+                    const max = Math.max(...hum);
+                    const min = Math.min(...hum);
+                    const regMax = datosAmbientales.find(d => d.humedad === max);
+                    const regMin = datosAmbientales.find(d => d.humedad === min);
+                    csvContent += `Humedad,Máximo,${max},${regMax.fecha},${regMax.hora}\n`;
+                    csvContent += `Humedad,Mínimo,${min},${regMin.fecha},${regMin.hora}\n`;
+                }
+                if (checkWind) {
+                    const wind = datosAmbientales.map(d => d.viento);
+                    const max = Math.max(...wind);
+                    const min = Math.min(...wind);
+                    const regMax = datosAmbientales.find(d => d.viento === max);
+                    const regMin = datosAmbientales.find(d => d.viento === min);
+                    csvContent += `Viento,Máximo,${max},${regMax.fecha},${regMax.hora}\n`;
+                    csvContent += `Viento,Mínimo,${min},${regMin.fecha},${regMin.hora}\n`;
+                }
+                nombreArchivo = `maximos_minimos.csv`;
+            }
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", nombreArchivo);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
