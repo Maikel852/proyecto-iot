@@ -80,7 +80,7 @@
         .btn-secondary { background: var(--secondary); color: white; }
         .btn-secondary:hover { background: #475569; }
         .results-section { margin-top: 2rem; opacity: 0; max-height: 0; overflow: hidden; transition: all 0.5s; }
-        .results-section.show { opacity: 1; max-height: 2000px; }
+        .results-section.show { opacity: 1; max-height: 3000px; }
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
         .stat-card { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); padding: 1.5rem; border-radius: 8px; text-align: center; }
         .stat-label { font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
@@ -158,28 +158,13 @@
                             <option value="temperatura">Temperatura (°C)</option>
                             <option value="humedad">Humedad (%)</option>
                             <option value="viento">Velocidad del Viento (km/h)</option>
+                            <option value="todas">📊 Todas las variables</option>
                         </select>
                     </div>
                 </div>
                 <button class="btn btn-primary" onclick="consultarPromedioHora()">🔍 Consultar Datos</button>
                 <div id="results1" class="results-section">
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-label">Promedio del Día</div>
-                            <div class="stat-value" id="avg1">--</div>
-                            <div class="stat-unit" id="unit1"></div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Valor Máximo</div>
-                            <div class="stat-value" id="max1">--</div>
-                            <div class="stat-unit" id="unit1b"></div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Valor Mínimo</div>
-                            <div class="stat-value" id="min1">--</div>
-                            <div class="stat-unit" id="unit1c"></div>
-                        </div>
-                    </div>
+                    <div id="statsContainer1" class="stats-grid"></div>
                     <div class="chart-container"><canvas id="chart1"></canvas></div>
                     <div class="export-buttons">
                         <button class="btn btn-secondary" onclick="exportarCSV('tab1')">📥 Exportar CSV</button>
@@ -211,28 +196,13 @@
                             <option value="temperatura">Temperatura (°C)</option>
                             <option value="humedad">Humedad (%)</option>
                             <option value="viento">Velocidad del Viento (km/h)</option>
+                            <option value="todas">📊 Todas las variables</option>
                         </select>
                     </div>
                 </div>
                 <button class="btn btn-primary" onclick="consultarPromedioDia()">🔍 Consultar Datos</button>
                 <div id="results2" class="results-section">
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-label">Promedio General</div>
-                            <div class="stat-value" id="avg2">--</div>
-                            <div class="stat-unit" id="unit2"></div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Día Más Alto</div>
-                            <div class="stat-value" id="maxDay2">--</div>
-                            <div class="stat-unit" id="unit2b"></div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Día Más Bajo</div>
-                            <div class="stat-value" id="minDay2">--</div>
-                            <div class="stat-unit" id="unit2c"></div>
-                        </div>
-                    </div>
+                    <div id="statsContainer2" class="stats-grid"></div>
                     <div class="chart-container"><canvas id="chart2"></canvas></div>
                     <div class="export-buttons">
                         <button class="btn btn-secondary" onclick="exportarCSV('tab2')">📥 Exportar CSV</button>
@@ -339,7 +309,6 @@
                 const statusEl = document.getElementById('connectionStatus');
                 statusEl.textContent = '❌ Error: No se pudo cargar datos';
                 statusEl.className = 'connection-status error';
-                alert('⚠️ ERROR DE CONEXIÓN\n\nNo se pudieron cargar los datos desde Firebase.\n\nVerifica:\n1. Que hayas ejecutado "subir_firebase.py"\n2. Que Firebase esté configurado correctamente\n3. Que haya datos en la colección "datos_ambientales"');
             }
 
             overlay.style.opacity = '0';
@@ -383,6 +352,17 @@
                 return;
             }
 
+            if (variable === 'todas') {
+                consultarTodasVariablesHora(datosDia);
+            } else {
+                consultarUnaVariableHora(datosDia, variable);
+            }
+
+            document.getElementById('results1').classList.add('show');
+            mostrarAlerta(1, '✅ Consulta realizada exitosamente', 'success');
+        }
+
+        function consultarUnaVariableHora(datosDia, variable) {
             const promediosPorHora = [];
             for (let h = 0; h < 24; h++) {
                 const datosHora = datosDia.filter(d => parseInt(d.hora.split(':')[0]) === h);
@@ -399,12 +379,24 @@
             const minDia = Math.min(...valoresReales);
             const unidad = variable === 'temperatura' ? '°C' : variable === 'humedad' ? '%' : 'km/h';
 
-            document.getElementById('avg1').textContent = promedioDia.toFixed(1);
-            document.getElementById('max1').textContent = maxDia.toFixed(1);
-            document.getElementById('min1').textContent = minDia.toFixed(1);
-            document.getElementById('unit1').textContent = unidad;
-            document.getElementById('unit1b').textContent = unidad;
-            document.getElementById('unit1c').textContent = unidad;
+            const statsHTML = `
+                <div class="stat-card">
+                    <div class="stat-label">Promedio del Día</div>
+                    <div class="stat-value">${promedioDia.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Valor Máximo</div>
+                    <div class="stat-value">${maxDia.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Valor Mínimo</div>
+                    <div class="stat-value">${minDia.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+            `;
+            document.getElementById('statsContainer1').innerHTML = statsHTML;
 
             const ctx = document.getElementById('chart1').getContext('2d');
             if (charts.chart1) charts.chart1.destroy();
@@ -429,9 +421,78 @@
                     scales: { y: { beginAtZero: false } }
                 }
             });
+        }
 
-            document.getElementById('results1').classList.add('show');
-            mostrarAlerta(1, '✅ Consulta realizada exitosamente', 'success');
+        function consultarTodasVariablesHora(datosDia) {
+            const variables = ['temperatura', 'humedad', 'viento'];
+            const colores = ['#2563eb', '#10b981', '#f59e0b'];
+            const unidades = ['°C', '%', 'km/h'];
+            
+            const datasets = [];
+            let statsHTML = '';
+
+            variables.forEach((variable, idx) => {
+                const promediosPorHora = [];
+                for (let h = 0; h < 24; h++) {
+                    const datosHora = datosDia.filter(d => parseInt(d.hora.split(':')[0]) === h);
+                    if (datosHora.length > 0) {
+                        promediosPorHora.push(datosHora.reduce((sum, d) => sum + d[variable], 0) / datosHora.length);
+                    } else {
+                        promediosPorHora.push(null);
+                    }
+                }
+
+                const valoresReales = promediosPorHora.filter(v => v !== null);
+                const promedio = valoresReales.reduce((a, b) => a + b) / valoresReales.length;
+                const max = Math.max(...valoresReales);
+                const min = Math.min(...valoresReales);
+
+                datasets.push({
+                    label: `${variable.charAt(0).toUpperCase() + variable.slice(1)} (${unidades[idx]})`,
+                    data: promediosPorHora,
+                    borderColor: colores[idx],
+                    backgroundColor: colores[idx] + '20',
+                    tension: 0.4,
+                    fill: false,
+                    spanGaps: true,
+                    yAxisID: `y${idx}`
+                });
+
+                statsHTML += `
+                    <div class="stat-card" style="background: linear-gradient(135deg, ${colores[idx]} 0%, ${colores[idx]}dd 100%); color: white;">
+                        <div class="stat-label" style="color: white; opacity: 0.9;">${variable.charAt(0).toUpperCase() + variable.slice(1)} - Promedio</div>
+                        <div class="stat-value" style="color: white;">${promedio.toFixed(1)}</div>
+                        <div class="stat-unit" style="color: white; opacity: 0.8;">${unidades[idx]}</div>
+                        <div style="font-size: 0.8rem; margin-top: 5px; opacity: 0.9;">Max: ${max.toFixed(1)} | Min: ${min.toFixed(1)}</div>
+                    </div>
+                `;
+            });
+
+            document.getElementById('statsContainer1').innerHTML = statsHTML;
+
+            const ctx = document.getElementById('chart1').getContext('2d');
+            if (charts.chart1) charts.chart1.destroy();
+            charts.chart1 = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array.from({length: 24}, (_, i) => `${i}:00`),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { 
+                        legend: { display: true },
+                        tooltip: { mode: 'index', intersect: false }
+                    },
+                    scales: {
+                        y0: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Temperatura (°C)' }},
+                        y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Humedad (%)' }, grid: { drawOnChartArea: false }},
+                        y2: { type: 'linear', display: false, position: 'right' }
+                    }
+                }
+            });
         }
 
         function consultarPromedioDia() {
@@ -455,6 +516,17 @@
                 return;
             }
 
+            if (variable === 'todas') {
+                consultarTodasVariablesDia(datosRango);
+            } else {
+                consultarUnaVariableDia(datosRango, variable);
+            }
+
+            document.getElementById('results2').classList.add('show');
+            mostrarAlerta(2, '✅ Consulta realizada exitosamente', 'success');
+        }
+
+        function consultarUnaVariableDia(datosRango, variable) {
             const dias = [...new Set(datosRango.map(d => d.fecha))].sort();
             const promediosPorDia = dias.map(dia => {
                 const datosDia = datosRango.filter(d => d.fecha === dia);
@@ -462,20 +534,29 @@
             });
 
             const promedioGeneral = promediosPorDia.reduce((a, b) => a + b) / promediosPorDia.length;
-            
-            // Calcular máximo y mínimo de TODOS los valores individuales, no solo promedios
             const todosLosValores = datosRango.map(d => d[variable]);
             const maxReal = Math.max(...todosLosValores);
             const minReal = Math.min(...todosLosValores);
-            
             const unidad = variable === 'temperatura' ? '°C' : variable === 'humedad' ? '%' : 'km/h';
 
-            document.getElementById('avg2').textContent = promedioGeneral.toFixed(1);
-            document.getElementById('maxDay2').textContent = maxReal.toFixed(1);
-            document.getElementById('minDay2').textContent = minReal.toFixed(1);
-            document.getElementById('unit2').textContent = unidad;
-            document.getElementById('unit2b').textContent = unidad;
-            document.getElementById('unit2c').textContent = unidad;
+            const statsHTML = `
+                <div class="stat-card">
+                    <div class="stat-label">Promedio General</div>
+                    <div class="stat-value">${promedioGeneral.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Día Más Alto</div>
+                    <div class="stat-value">${maxReal.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Día Más Bajo</div>
+                    <div class="stat-value">${minReal.toFixed(1)}</div>
+                    <div class="stat-unit">${unidad}</div>
+                </div>
+            `;
+            document.getElementById('statsContainer2').innerHTML = statsHTML;
 
             const ctx = document.getElementById('chart2').getContext('2d');
             if (charts.chart2) charts.chart2.destroy();
@@ -493,9 +574,69 @@
                 },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } } }
             });
+        }
 
-            document.getElementById('results2').classList.add('show');
-            mostrarAlerta(2, '✅ Consulta realizada exitosamente', 'success');
+        function consultarTodasVariablesDia(datosRango) {
+            const variables = ['temperatura', 'humedad', 'viento'];
+            const colores = ['#2563eb', '#10b981', '#f59e0b'];
+            const unidades = ['°C', '%', 'km/h'];
+            
+            const dias = [...new Set(datosRango.map(d => d.fecha))].sort();
+            const datasets = [];
+            let statsHTML = '';
+
+            variables.forEach((variable, idx) => {
+                const promediosPorDia = dias.map(dia => {
+                    const datosDia = datosRango.filter(d => d.fecha === dia);
+                    return datosDia.reduce((sum, d) => sum + d[variable], 0) / datosDia.length;
+                });
+
+                const promedioGeneral = promediosPorDia.reduce((a, b) => a + b) / promediosPorDia.length;
+                const todosLosValores = datosRango.map(d => d[variable]);
+                const max = Math.max(...todosLosValores);
+                const min = Math.min(...todosLosValores);
+
+                datasets.push({
+                    label: `${variable.charAt(0).toUpperCase() + variable.slice(1)} (${unidades[idx]})`,
+                    data: promediosPorDia,
+                    backgroundColor: colores[idx] + 'b0',
+                    borderColor: colores[idx],
+                    borderWidth: 2,
+                    yAxisID: `y${idx}`
+                });
+
+                statsHTML += `
+                    <div class="stat-card" style="background: linear-gradient(135deg, ${colores[idx]} 0%, ${colores[idx]}dd 100%); color: white;">
+                        <div class="stat-label" style="color: white; opacity: 0.9;">${variable.charAt(0).toUpperCase() + variable.slice(1)} - Promedio</div>
+                        <div class="stat-value" style="color: white;">${promedioGeneral.toFixed(1)}</div>
+                        <div class="stat-unit" style="color: white; opacity: 0.8;">${unidades[idx]}</div>
+                        <div style="font-size: 0.8rem; margin-top: 5px; opacity: 0.9;">Max: ${max.toFixed(1)} | Min: ${min.toFixed(1)}</div>
+                    </div>
+                `;
+            });
+
+            document.getElementById('statsContainer2').innerHTML = statsHTML;
+
+            const ctx = document.getElementById('chart2').getContext('2d');
+            if (charts.chart2) charts.chart2.destroy();
+            charts.chart2 = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: dias, datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { 
+                        legend: { display: true },
+                        tooltip: { mode: 'index', intersect: false }
+                    },
+                    scales: {
+                        y0: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Temperatura (°C)' }},
+                        y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Humedad (%)' }, grid: { drawOnChartArea: false }},
+                        y2: { type: 'linear', display: false, position: 'right' }
+                    }
+                }
+            });
         }
 
         function consultarMaxMin() {
@@ -570,27 +711,53 @@
                     alert('⚠️ Primero realiza una consulta antes de exportar');
                     return;
                 }
-                csvContent += "Hora,Promedio\n";
-                const datos = charts.chart1.data.datasets[0].data;
-                datos.forEach((valor, index) => {
-                    if (valor !== null) {
-                        csvContent += `${index}:00,${valor.toFixed(2)}\n`;
+                
+                if (variable === 'todas') {
+                    csvContent += "Hora,Temperatura,Humedad,Viento\n";
+                    const datos = charts.chart1.data.datasets;
+                    for (let i = 0; i < 24; i++) {
+                        const temp = datos[0].data[i];
+                        const hum = datos[1].data[i];
+                        const viento = datos[2].data[i];
+                        if (temp !== null || hum !== null || viento !== null) {
+                            csvContent += `${i}:00,${temp?.toFixed(2) || 'N/A'},${hum?.toFixed(2) || 'N/A'},${viento?.toFixed(2) || 'N/A'}\n`;
+                        }
                     }
-                });
-                nombreArchivo = `promedio_hora_${fecha}_${variable}.csv`;
+                    nombreArchivo = `promedio_hora_${fecha}_todas.csv`;
+                } else {
+                    csvContent += "Hora,Promedio\n";
+                    const datos = charts.chart1.data.datasets[0].data;
+                    datos.forEach((valor, index) => {
+                        if (valor !== null) {
+                            csvContent += `${index}:00,${valor.toFixed(2)}\n`;
+                        }
+                    });
+                    nombreArchivo = `promedio_hora_${fecha}_${variable}.csv`;
+                }
             } else if (tab === 'tab2') {
                 const variable = document.getElementById('variable2').value;
                 if (!variable) {
                     alert('⚠️ Primero realiza una consulta antes de exportar');
                     return;
                 }
-                csvContent += "Fecha,Promedio\n";
-                const labels = charts.chart2.data.labels;
-                const datos = charts.chart2.data.datasets[0].data;
-                labels.forEach((label, index) => {
-                    csvContent += `${label},${datos[index].toFixed(2)}\n`;
-                });
-                nombreArchivo = `promedio_dia_${variable}.csv`;
+                
+                if (variable === 'todas') {
+                    csvContent += "Fecha,Temperatura,Humedad,Viento\n";
+                    const labels = charts.chart2.data.labels;
+                    const datasets = charts.chart2.data.datasets;
+                    labels.forEach((label, index) => {
+                        csvContent += `${label},${datasets[0].data[index].toFixed(2)},${datasets[1].data[index].toFixed(2)},${datasets[2].data[index].toFixed(2)}\n`;
+                    });
+                    nombreArchivo = `promedio_dia_todas.csv`;
+                } else {
+                    csvContent += "Fecha,Promedio\n";
+                    const labels = charts.chart2.data.labels;
+                    const datos = charts.chart2.data.datasets[0].data;
+                    labels.forEach((label, index) => {
+                        csvContent += `${label},${datos[index].toFixed(2)}\n`;
+                    });
+                    nombreArchivo = `promedio_dia_${variable}.csv`;
+                }
             } else if (tab === 'tab3') {
                 csvContent += "Variable,Tipo,Valor,Fecha,Hora\n";
                 const checkTemp = document.getElementById('checkTemp').checked;
